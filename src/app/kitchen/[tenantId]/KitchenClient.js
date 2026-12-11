@@ -368,12 +368,40 @@ export default function KitchenClient({ tenantId }) {
     if (!tenantId) return;
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
-    const { data } = await supabase
-      .from('orders')
-      .select('*')
-      .eq('tenant_id', tenantId)
-      .or(`status.in.(pending,cooking),created_at.gte.${cutoff}`)
-      .order('created_at', { ascending: true });
+    let data = null;
+    let error = null;
+    const sessionToken = safeStorageGet('kds_session_' + tenantId);
+
+    if (sessionToken) {
+      const result = await supabase.rpc('get_kitchen_orders', {
+        p_tenant: tenantId,
+        p_session_token: sessionToken
+      });
+      data = result.data;
+      error = result.error;
+
+      if (error && String(error.message || '').includes('KITCHEN_SESSION_INVALID')) {
+        safeStorageRemove('kds_session_' + tenantId);
+        setAuthMode('pin');
+        setRealtimeStatus('offline');
+        return;
+      }
+    } else {
+      const result = await supabase
+        .from('orders')
+        .select('*')
+        .eq('tenant_id', tenantId)
+        .or(`status.in.(pending,cooking),created_at.gte.${cutoff}`)
+        .order('created_at', { ascending: true });
+      data = result.data;
+      error = result.error;
+    }
+
+    if (error) {
+      setRealtimeStatus('offline');
+      return;
+    }
+    setRealtimeStatus('polling');
 
     if (data) {
       const activeIds = new Set(data.filter(o =>
@@ -408,7 +436,7 @@ export default function KitchenClient({ tenantId }) {
 
   const loadData = async () => {
     try {
-      const { data: tenantData } = await supabase.from('tenants').select('name, logo_url, banner_url, is_pay_first, is_active').eq('id', tenantId).single();
+      const { data: tenantData } = await supabase.from('public_tenant_profiles').select('name, logo_url, banner_url, is_pay_first, is_active').eq('id', tenantId).single();
       if (tenantData) {
         if (tenantData.is_active === false) {
           setIsSuspended(true);
@@ -427,52 +455,36 @@ export default function KitchenClient({ tenantId }) {
     } catch {}
     await fetchOrders();
 
-    if (channelRef.current) supabase.removeChannel(channelRef.current);
-    channelRef.current = supabase.channel('kitchen-' + tenantId + '-' + Date.now())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `tenant_id=eq.${tenantId}` }, (payload) => {
-        if (payload.eventType === 'INSERT') {
-          fetchOrders();
-          return;
-        }
-        if (realtimeDebounceRef.current) clearTimeout(realtimeDebounceRef.current);
-        realtimeDebounceRef.current = setTimeout(() => fetchOrders(), 600);
-      })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tenants', filter: `id=eq.${tenantId}` }, (payload) => {
-        if (payload.new.is_pay_first !== undefined) {
-          const pf = payload.new.is_pay_first !== false;
-          setIsPayFirst(pf);
-          isPayFirstRef.current = pf;
-          fetchOrders();
-        }
-        if (payload.new.is_active !== undefined) {
-          setIsSuspended(payload.new.is_active === false);
-        }
-      })
-      .subscribe(status => {
-        if (status === 'SUBSCRIBED') setRealtimeStatus('online');
-        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setRealtimeStatus('offline');
-        else setRealtimeStatus('connecting');
-      });
+    // KDS order data is polled through the PIN-bound RPC or authenticated tenant RLS.
+    // No anonymous Realtime subscription is needed for orders or tenant secrets.
+    setRealtimeStatus('polling');
   };
 
   const verifyPin = async (pin) => {
-    if (!tenantId || !pin) return false;
-    try {
-      const { data: tenantData } = await supabase.from('tenants').select('is_active').eq('id', tenantId).single();
-      if (tenantData && tenantData.is_active === false) {
-        return 'SUSPENDED';
-      }
-    } catch {}
+    if (!tenantId || !pin || pin.length !== 4) return false;
 
     try {
-      const { data, error } = await supabase.rpc('verify_kitchen_pin', { p_tenant: tenantId, p_pin: pin });
-      if (!error) return data === true;
-    } catch {}
-    try {
-      const { data } = await supabase.from('tenants').select('kitchen_pin').eq('id', tenantId).single();
-      return data?.kitchen_pin === pin;
-    } catch {}
-    return false;
+      const { data: tenantData, error: tenantErr } = await supabase
+        .from('public_tenant_profiles')
+        .select('is_active')
+        .eq('id', tenantId)
+        .maybeSingle();
+
+      if (tenantErr || !tenantData) return false;
+      if (tenantData.is_active === false) return 'SUSPENDED';
+
+      const { data: sessionToken, error } = await supabase.rpc('create_kitchen_session', {
+        p_tenant: tenantId,
+        p_pin: pin
+      });
+
+      if (error || typeof sessionToken !== 'string' || sessionToken.length < 32) return false;
+
+      safeStorageSet('kds_session_' + tenantId, sessionToken);
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   useEffect(() => {
@@ -497,24 +509,24 @@ export default function KitchenClient({ tenantId }) {
           return;
         }
         if (ok === true) {
-          safeStorageSet('kds_pin_' + tenantId, urlPin);
+          safeStorageRemove('kds_pin_' + tenantId);
+    safeStorageRemove('kds_session_' + tenantId);
           window.history.replaceState({}, '', '/kitchen/' + tenantId);
           await loadData();
           setAuthMode('ready');
           return;
         }
       }
-      const savedPin = safeStorageGet('kds_pin_' + tenantId);
-      if (savedPin) {
-        const ok = await verifyPin(savedPin);
-        if (ok === 'SUSPENDED') {
-          setIsSuspended(true);
-          setAuthMode('suspended');
-          return;
-        }
-        if (ok === true) { await loadData(); setAuthMode('ready'); return; }
-        safeStorageRemove('kds_pin_' + tenantId);
+      const savedSession = safeStorageGet('kds_session_' + tenantId);
+      if (savedSession) {
+        const { error: sessionErr } = await supabase.rpc('get_kitchen_orders', {
+          p_tenant: tenantId,
+          p_session_token: savedSession
+        });
+        if (!sessionErr) { await loadData(); setAuthMode('ready'); return; }
+        safeStorageRemove('kds_session_' + tenantId);
       }
+      safeStorageRemove('kds_pin_' + tenantId);
       setAuthMode('pin');
     };
     init();
@@ -531,7 +543,7 @@ export default function KitchenClient({ tenantId }) {
       return;
     }
     if (ok === true) {
-      safeStorageSet('kds_pin_' + tenantId, pinInput);
+      safeStorageRemove('kds_pin_' + tenantId);
       initAudio();
       await loadData();
       setAuthMode('ready');
@@ -542,13 +554,35 @@ export default function KitchenClient({ tenantId }) {
     setVerifying(false);
   };
 
+  const persistKitchenOrderStatus = async (orderId, status) => {
+    const sessionToken = safeStorageGet('kds_session_' + tenantId);
+    if (sessionToken) {
+      const { data, error } = await supabase.rpc('update_kitchen_order_status', {
+        p_tenant: tenantId,
+        p_session_token: sessionToken,
+        p_order_id: orderId,
+        p_status: status
+      });
+      if (error || data !== true) {
+        return { error: error || { message: 'Sesi dapur tidak valid atau pesanan tidak ditemukan.' } };
+      }
+      return { error: null };
+    }
+
+    const { error } = await supabase.from('orders')
+      .update({ status })
+      .eq('id', orderId)
+      .eq('tenant_id', tenantId);
+    return { error };
+  };
+
   const markCooking = async (orderId) => {
     const prevOrder = ordersRef.current.find(o => o.id === orderId);
     if (!prevOrder) return;
 
     setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'cooking' } : o));
 
-    const { error } = await supabase.from('orders').update({ status: 'cooking' }).eq('id', orderId);
+    const { error } = await persistKitchenOrderStatus(orderId, 'cooking');
     if (error) {
       setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: prevOrder.status } : o));
       showNotice('Gagal update status: ' + error.message, 'error');
@@ -559,7 +593,7 @@ export default function KitchenClient({ tenantId }) {
     const previousStatus = order.status;
     setOrders(prev => prev.map(o => o.id === order.id ? { ...o, status: 'ready' } : o));
 
-    const { error } = await supabase.from('orders').update({ status: 'ready' }).eq('id', order.id);
+    const { error } = await persistKitchenOrderStatus(order.id, 'ready');
     if (error) {
       setOrders(prev => prev.map(o => o.id === order.id ? { ...o, status: previousStatus } : o));
       showNotice('Gagal update status: ' + error.message, 'error');
@@ -577,7 +611,7 @@ export default function KitchenClient({ tenantId }) {
 
     setOrders(prev => prev.map(o => o.id === undoToast.orderId ? { ...o, status: undoToast.previousStatus } : o));
 
-    const { error } = await supabase.from('orders').update({ status: undoToast.previousStatus }).eq('id', undoToast.orderId);
+    const { error } = await persistKitchenOrderStatus(undoToast.orderId, undoToast.previousStatus);
     if (error) {
       showNotice('Gagal membatalkan status: ' + error.message, 'error');
     }
@@ -997,7 +1031,7 @@ export default function KitchenClient({ tenantId }) {
               'bg-amber-500 animate-pulse'
             }`}></span>
             <span className="hidden sm:inline">
-              {realtimeStatus === 'online' ? 'Online' : realtimeStatus === 'offline' ? 'Offline' : '...'}
+              {realtimeStatus === 'online' ? 'Online' : realtimeStatus === 'offline' ? 'Offline' : realtimeStatus === 'polling' ? 'Polling' : '...'}
             </span>
           </div>
 
