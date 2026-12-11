@@ -524,7 +524,7 @@ export default function AdminDashboard() {
     e.preventDefault();
     if (!/^\d{4,8}$/.test(pinModal.pin)) return showToast('PIN harus 4–8 digit angka', 'error');
     setPinModal(prev => ({ ...prev, loading: true }));
-    const { error } = await supabase.from('tenants').update({ kitchen_pin: pinModal.pin }).eq('id', pinModal.tenant.id);
+    const { error } = await supabase.rpc('admin_set_kitchen_pin', { p_tenant: pinModal.tenant.id, p_pin: pinModal.pin });
     setPinModal(prev => ({ ...prev, loading: false }));
     if (error) return showToast('Gagal simpan PIN: ' + error.message, 'error');
     showToast('Kitchen PIN berhasil diubah', 'success'); setPinModal({ open: false, tenant: null, pin: '', loading: false }); fetchTenants();
