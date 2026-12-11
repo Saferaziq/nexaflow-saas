@@ -510,7 +510,6 @@ export default function KitchenClient({ tenantId }) {
         }
         if (ok === true) {
           safeStorageRemove('kds_pin_' + tenantId);
-    safeStorageRemove('kds_session_' + tenantId);
           window.history.replaceState({}, '', '/kitchen/' + tenantId);
           await loadData();
           setAuthMode('ready');
@@ -627,6 +626,7 @@ export default function KitchenClient({ tenantId }) {
 
   const confirmLogout = () => {
     safeStorageRemove('kds_pin_' + tenantId);
+    safeStorageRemove('kds_session_' + tenantId);
     releaseWakeLock();
     setLogoutModalOpen(false);
     setAuthMode('pin');
