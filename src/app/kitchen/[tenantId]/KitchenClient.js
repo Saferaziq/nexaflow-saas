@@ -500,6 +500,22 @@ export default function KitchenClient({ tenantId }) {
         }
       }
       const urlParams = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      const urlSession = hashParams.get('session') || urlParams.get('session');
+      if (urlSession) {
+        const { error: sessionErr } = await supabase.rpc('get_kitchen_orders', {
+          p_tenant: tenantId,
+          p_session_token: urlSession
+        });
+        if (!sessionErr) {
+          safeStorageSet('kds_session_' + tenantId, urlSession);
+          window.history.replaceState({}, '', '/kitchen/' + tenantId);
+          await loadData();
+          setAuthMode('ready');
+          return;
+        }
+      }
+
       const urlPin = urlParams.get('pin');
       if (urlPin) {
         const ok = await verifyPin(urlPin);
