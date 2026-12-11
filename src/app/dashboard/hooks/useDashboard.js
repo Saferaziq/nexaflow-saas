@@ -1007,10 +1007,18 @@ export function useDashboard() {
 
   const openKitchenLink = async (setKitchenModal) => {
     try {
-      const { data, error } = await supabase.from('tenants').select('kitchen_pin').eq('id', tenantId).single();
-      if (error) { showToast('Kolom kitchen_pin belum ada.', 'error'); return; }
-      const pin = data?.kitchen_pin || '1234';
-      setKitchenModal({ open: true, url: `${baseUrl}/kitchen/${tenantId}?pin=${pin}`, pin });
+      const { data: sessionToken, error } = await supabase.rpc('create_kitchen_launch_session', {
+        p_tenant: tenantId
+      });
+      if (error || typeof sessionToken !== 'string' || sessionToken.length < 32) {
+        showToast('Gagal membuat sesi dapur. Pastikan akun Owner aktif.', 'error');
+        return;
+      }
+      setKitchenModal({
+        open: true,
+        url: `${baseUrl}/kitchen/${tenantId}#session=${sessionToken}`,
+        pin: '8 JAM'
+      });
     } catch (e) { showToast('Error: ' + e.message, 'error'); }
   };
 
