@@ -212,7 +212,7 @@ export default function AdminDashboard() {
   }, [router]);
 
   const fetchTenants = async () => {
-    const { data, error } = await supabase.from('tenants').select('*').order('created_at', { ascending: false });
+    const { data, error } = await supabase.rpc('get_admin_tenants');
     if (error) showToast('Gagal memuat tenants: ' + error.message, 'error');
     else if (data) setTenants(data);
   };
@@ -524,7 +524,7 @@ export default function AdminDashboard() {
     e.preventDefault();
     if (!/^\d{4,8}$/.test(pinModal.pin)) return showToast('PIN harus 4–8 digit angka', 'error');
     setPinModal(prev => ({ ...prev, loading: true }));
-    const { error } = await supabase.from('tenants').update({ kitchen_pin: pinModal.pin }).eq('id', pinModal.tenant.id);
+    const { error } = await supabase.rpc('admin_set_kitchen_pin', { p_tenant: pinModal.tenant.id, p_pin: pinModal.pin });
     setPinModal(prev => ({ ...prev, loading: false }));
     if (error) return showToast('Gagal simpan PIN: ' + error.message, 'error');
     showToast('Kitchen PIN berhasil diubah', 'success'); setPinModal({ open: false, tenant: null, pin: '', loading: false }); fetchTenants();
@@ -1278,7 +1278,7 @@ export default function AdminDashboard() {
                 </div>
               ))}
               <div className={`rounded-lg p-3 border-2 flex justify-between items-center gap-2 ${theme === 'dark' ? 'bg-[#050b14] border-slate-700' : 'bg-slate-50 border-slate-300'}`}>
-                <div><p className={`text-[9px] font-black uppercase tracking-wider ${textSub}`}>Kitchen PIN</p><p className={`text-xs font-bold ${textMain}`}>{detailModal.tenant.kitchen_pin ? '••••••' : 'Belum diset'}</p></div>
+                <div><p className={`text-[9px] font-black uppercase tracking-wider ${textSub}`}>Kitchen PIN</p><p className={`text-xs font-bold ${textMain}`}>{detailModal.tenant.kitchen_pin_set ? '••••••' : 'Belum diset'}</p></div>
                 <button onClick={() => openPinModal(detailModal.tenant)} className={`${btnBase} bg-cyan-600 text-white border-cyan-900 shadow-[2px_2px_0px_0px_#164e63] px-3 py-1.5 rounded text-[10px]`}><Icons.Key /> Reset PIN</button>
               </div>
             </div>

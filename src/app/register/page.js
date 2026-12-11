@@ -57,7 +57,7 @@ export default function RegisterPage() {
           const { data: tenantData, error: tenantError } = await supabase
             .from('tenants')
             .insert([{ name: formData.cafeName, wa_number: formData.waNumber, is_active: true, is_open: true, manager_email: formData.email.trim() }])
-            .select().single();
+            .select('id').single();
           if (tenantError) throw new Error('Gagal membuat data kafe: ' + tenantError.message);
 
           await supabase.from('users').insert([{ id: authData.user.id, tenant_id: tenantData.id, role: 'owner', email: formData.email.trim() }]);
@@ -65,8 +65,10 @@ export default function RegisterPage() {
 
         } else {
           // --- ALUR DAFTAR KASIR (GABUNG KAFE) ---
-          const { data: existingTenant, error: findErr } = await supabase
-            .from('tenants').select('id').ilike('name', `%${formData.cafeName}%`).limit(1).maybeSingle();
+          const { data: matchingTenants, error: findErr } = await supabase.rpc('search_public_tenants', {
+            p_name: formData.cafeName
+          });
+          const existingTenant = matchingTenants?.[0] || null;
           
           if (!existingTenant) throw new Error('Kafe tidak ditemukan. Pastikan Nama Kafe sudah didaftarkan oleh Owner.');
           
