@@ -423,7 +423,7 @@ function OrderContent() {
   }, [myOrders, sessionReady, isLocked, tenantId, tableNumber]);
 
   const fetchAllMenus = async () => {
-    const { data } = await supabase.from('menus').select('*').eq('tenant_id', tenantId);
+    const { data } = await supabase.from('menus').select('id, tenant_id, name, category, price, description, image_url, status, created_at, stock, is_featured, is_new, discount_price, updated_at, promo_expires_at').eq('tenant_id', tenantId);
     if (data) {
       setNowTick(Date.now());
       const sorted = [...data].sort((a, b) => {
@@ -489,7 +489,7 @@ function OrderContent() {
         supabase.from('public_tenant_profiles')
           .select('id, name, logo_url, banner_url, address, wa_number, tax_percentage, notify_order_ready, is_open, is_active, is_pay_first, qris_string')
           .eq('id', tenantId).single(),
-        supabase.from('menus').select('*').eq('tenant_id', tenantId)
+        supabase.from('menus').select('id, tenant_id, name, category, price, description, image_url, status, created_at, stock, is_featured, is_new, discount_price, updated_at, promo_expires_at').eq('tenant_id', tenantId)
       ]);
 
       setNowTick(Date.now());
