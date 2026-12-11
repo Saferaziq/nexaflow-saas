@@ -65,8 +65,10 @@ export default function RegisterPage() {
 
         } else {
           // --- ALUR DAFTAR KASIR (GABUNG KAFE) ---
-          const { data: existingTenant, error: findErr } = await supabase
-            .from('public_tenant_profiles').select('id').ilike('name', `%${formData.cafeName}%`).limit(1).maybeSingle();
+          const { data: matchingTenants, error: findErr } = await supabase.rpc('search_public_tenants', {
+            p_name: formData.cafeName
+          });
+          const existingTenant = matchingTenants?.[0] || null;
           
           if (!existingTenant) throw new Error('Kafe tidak ditemukan. Pastikan Nama Kafe sudah didaftarkan oleh Owner.');
           
