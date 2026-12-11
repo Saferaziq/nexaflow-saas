@@ -406,7 +406,7 @@ export default function AdminDashboard() {
     const currentEnd = new Date(tenant.subscription_end_date || Date.now()).getTime();
     const baseDate = Math.max(Date.now(), currentEnd);
     const newEndDate = new Date(baseDate + (days * 24 * 60 * 60 * 1000)).toISOString();
-    const { error } = await supabase.from('tenants').update({ subscription_end_date: newEndDate, is_active: true }).eq('id', tenant.id);
+    const { error } = await supabase.rpc('admin_update_tenant_subscription', { p_tenant: tenant.id, p_subscription_end_date: newEndDate, p_is_active: true });
     setExtendModal({ open: false, tenant: null, loading: false });
     if (error) showToast('Gagal: ' + error.message, 'error');
     else { showToast(`✅ ${tenant.name} diperpanjang ${days} Hari!`, 'success'); fetchTenants(); }
@@ -422,7 +422,7 @@ export default function AdminDashboard() {
       onConfirm: async () => {
         setConfirmModal(prev => ({ ...prev, loading: true }));
         setTenantLoading(tenant.id, 'toggle');
-        const { error } = await supabase.from('tenants').update({ is_active: newStatus }).eq('id', tenant.id);
+        const { error } = await supabase.rpc('admin_set_tenant_active', { p_tenant: tenant.id, p_is_active: newStatus });
         setTenantLoading(tenant.id, null);
         if (error) { setConfirmModal(prev => ({ ...prev, loading: false })); return showToast('Gagal: ' + error.message, 'error'); }
         setConfirmModal(EMPTY_CONFIRM); showToast(`Akun ${tenant.name} ${newStatus ? 'disuspend' : 'diaktifkan'}`, 'success'); fetchTenants();
@@ -453,7 +453,7 @@ export default function AdminDashboard() {
     e.preventDefault();
     setFinanceModal(prev => ({ ...prev, loading: true }));
     const payload = { rental_price: Number(financeModal.price) || 0, referral_name: financeModal.referral.trim(), sales_commission: Number(financeModal.commission) || 0 };
-    const { error } = await supabase.from('tenants').update(payload).eq('id', financeModal.tenant.id);
+    const { error } = await supabase.rpc('admin_update_tenant_finance', { p_tenant: financeModal.tenant.id, p_rental_price: payload.rental_price, p_referral_name: payload.referral_name, p_sales_commission: payload.sales_commission });
     setFinanceModal(prev => ({ ...prev, loading: false }));
     if (error) return showToast('Gagal simpan: ' + error.message, 'error');
     showToast('Data finansial disimpan', 'success'); setFinanceModal({ open: false, tenant: null, loading: false, price: '', referral: '', commission: '' }); fetchTenants();
