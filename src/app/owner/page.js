@@ -260,7 +260,7 @@ export default function OwnerDashboard() {
       const tzQuery = `&tz_offset=${encodeURIComponent(tzOffset)}`;
 
       const [tenantsRes, statsRes, actRes, prevRes] = await Promise.all([
-        supabase.from('tenants').select('*').eq('manager_email', email).order('created_at', { ascending: false }),
+        supabase.rpc('get_owner_tenants'),
         fetch(`/api/owner/stats?manager_email=${encodeURIComponent(email)}&period=${currentPeriod}&date_str=${currentDateStr}${branchQuery}${tzQuery}`),
         fetch(`/api/owner/recent-activity?manager_email=${encodeURIComponent(email)}`),
         fetch(`/api/owner/stats?manager_email=${encodeURIComponent(email)}&period=${currentPeriod}&date_str=${prevDateStr}${branchQuery}${tzQuery}`),
