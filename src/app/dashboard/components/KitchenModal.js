@@ -37,8 +37,8 @@ export default function KitchenModal({ theme, url, pin, onClose, showToast }) {
           </div>
 
           <div className={`w-full rounded-xl p-3 mb-4 border-2 ${theme === 'light' ? 'bg-[#F4EFE9] border-[#D4C5B8]' : 'bg-slate-800 border-slate-600'}`}>
-            <p className={`text-[10px] font-bold uppercase tracking-widest ${textSubClass}`}>PIN Akses</p>
-            <p className={`text-3xl font-black tracking-[0.5em] ${textMainClass}`}>{pin}</p>
+            <p className={`text-[10px] font-bold uppercase tracking-widest ${textSubClass}`}>Sesi Akses</p>
+            <p className={`text-xl font-black tracking-wide ${textMainClass}`}>{pin}</p>
           </div>
 
           <div className="flex w-full gap-2">
